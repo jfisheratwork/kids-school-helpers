@@ -1,6 +1,6 @@
 # 01 - Order of Operations (PEMDAS / GEMS) & Exponents Specification (`order-of-operations/`)
 
-- **Status:** Planned — Specification Ready
+- **Status:** Live — Implemented ([`order-of-operations/index.html`](../index.html))
 - **Target Grades:** Grades 5–6 (`5.OA.A.1–2`, `6.EE.A.1`, `6.EE.A.2.C`)
 - **Curriculum Roadmap:** [09-grades-5-7-curriculum-roadmap.md](../../spec/09-grades-5-7-curriculum-roadmap.md)
 

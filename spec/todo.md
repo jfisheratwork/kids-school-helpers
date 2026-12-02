@@ -34,6 +34,10 @@ This file tracks the overarching progress of the `kids-school-helpers` repositor
   - Consolidated `Makefile` targets (`serve`/`stop`/`status`, `test-unit`/`test-e2e`/`test`, `lint`, `check-repo`, `check`/`repchecks`, `pre-push`, `install-hooks`) (`spec/07-makefile-targets.md`).
   - Added `scripts/check-repo.js` (`--links`, `--skills`, `--cdn`), `scripts/lint-rules.js`, `.githooks/pre-push`, `.prettierrc`/`.prettierignore`, and upgraded `scripts/post-tool-quality.js` and `.githooks/pre-commit` (`spec/08-deterministic-validation-scripts.md`).
 
+- `[x]` **Phase 10: Order of Operations (PEMDAS / GEMS) & Exponents Module (`order-of-operations/specs/01-overview-and-pedagogy.md`)**
+  - Built safe zero-`eval` recursive-descent arithmetic & fraction-bar parser (`order-of-operations/js/parser.js`) and exact `Fraction`-backed AST generator (`order-of-operations/js/generator.js`) across `level1`–`level4`, `exponents_drill`, `verbal_translate`, and custom expressions with misconception diagnostics.
+  - Implemented UI Option B (Unified Funnel-Rows-ARE-Steps stack + top horizontal GEMS `L→R` priority pill bar), collapsible `<details>` guide, 3-frame `\htmlId` View Transitions hints, dual inputs, printable funnel worksheets with worked Answer Keys, and Node CLI unit-test execution (`test/unit-tests.js`).
+
 ## Remaining / Future Enhancements
 - `[ ]` Expand word problem / real-world application modes across modules.
 - `[ ]` Add optional audio/speech synthesis read-aloud support for step captions.

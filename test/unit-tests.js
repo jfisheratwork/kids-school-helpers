@@ -10,6 +10,25 @@ import {
   generateDecimalToFractionProblem,
   parseCustomDecimalToFractionProblem
 } from '../decimals-to-fractions/js/generator.js';
+import {
+  powFraction,
+  formatNumberPlain,
+  formatNumberTex,
+  parseExpression,
+  evaluateAstExact,
+  astToPlainString,
+  astToLatex,
+  areAstsEquivalent
+} from '../order-of-operations/js/parser.js';
+import {
+  generatePemdasProblem,
+  buildPemdasProblemFromAst,
+  parseCustomPemdasProblem,
+  buildExponentDrillProblem,
+  buildVerbalTranslateProblem,
+  validatePemdasStepInput,
+  validatePemdasFinalInput
+} from '../order-of-operations/js/generator.js';
 
 // Simple browser assertion library
 const assert = {
@@ -61,9 +80,9 @@ export const testSuite = {
           test.fn();
           passed++;
           suiteResults.push({ desc: test.desc, passed: true, time: performance.now() - start });
-        } catch (err) {
+        } catch (testRunError) {
           failed++;
-          suiteResults.push({ desc: test.desc, passed: false, error: err.message, time: performance.now() - start });
+          suiteResults.push({ desc: test.desc, passed: false, error: testRunError.message, time: performance.now() - start });
         }
       }
       results.push({ name: suiteName, tests: suiteResults });
@@ -413,9 +432,268 @@ testSuite.describe("Decimals to Fractions Suite", () => {
   });
 });
 
+function extractBraceContent(texInput, openBraceIdx) {
+  if (texInput[openBraceIdx] !== '{') {
+    return null;
+  }
+  let braceDepth = 0;
+  for (let scanIdx = openBraceIdx; scanIdx < texInput.length; scanIdx++) {
+    if (texInput[scanIdx] === '{') braceDepth++;
+    if (texInput[scanIdx] === '}') {
+      braceDepth--;
+      if (braceDepth === 0) {
+        return {
+          body: texInput.slice(openBraceIdx + 1, scanIdx),
+          nextPos: scanIdx + 1
+        };
+      }
+    }
+  }
+  return null;
+}
+
+function containsNestedHtmlId(texMarkup) {
+  const marker = '\\htmlId{';
+  let searchPos = 0;
+  while (searchPos < texMarkup.length) {
+    const hitPos = texMarkup.indexOf(marker, searchPos);
+    if (hitPos === -1) {
+      return false;
+    }
+    const idGroup = extractBraceContent(texMarkup, hitPos + '\\htmlId'.length);
+    if (!idGroup) {
+      return true;
+    }
+    const bodyGroup = extractBraceContent(texMarkup, idGroup.nextPos);
+    if (!bodyGroup) {
+      return true;
+    }
+    if (bodyGroup.body.includes('\\htmlId{')) {
+      return true;
+    }
+    searchPos = bodyGroup.nextPos;
+  }
+  return false;
+}
+
+function assertThrowsCleanly(thunkFn, contextLabel) {
+  let didThrow = false;
+  try {
+    thunkFn();
+  } catch (expectedGuardError) {
+    didThrow = true;
+    assert.ok(expectedGuardError.message.length > 0, `${contextLabel} error message should be non-empty`);
+  }
+  assert.ok(didThrow, `Expected ${contextLabel} to throw an Error`);
+}
+
+testSuite.describe("Order of Operations (PEMDAS / Exponents) Suite", () => {
+  testSuite.it("should enforce strict left-to-right tie-breaking on ÷ before × and − before + with misconception detection", () => {
+    const mdSpec = parseCustomPemdasProblem("24 / 4 * 2");
+    assert.equal(mdSpec.finalExpected, "12");
+    assert.equal(mdSpec.steps.length, 2);
+    assert.equal(mdSpec.steps[0].expectedInput, "6");
+    assert.equal(mdSpec.steps[0].isTieBreakerLtoR, true);
+
+    const mdTrapRightFirst = validatePemdasStepInput(mdSpec, 0, "8");
+    assert.equal(mdTrapRightFirst.isCorrect, false);
+    assert.equal(mdTrapRightFirst.misconceptionCode, "left_to_right_mult_div");
+
+    const mdTrapWrongLine = validatePemdasStepInput(mdSpec, 0, "24 / 8");
+    assert.equal(mdTrapWrongLine.isCorrect, false);
+    assert.equal(mdTrapWrongLine.misconceptionCode, "left_to_right_mult_div");
+
+    const mdTrapFinal = validatePemdasFinalInput(mdSpec, "3");
+    assert.equal(mdTrapFinal.isCorrect, false);
+    assert.equal(mdTrapFinal.misconceptionCode, "left_to_right_mult_div");
+
+    const level1TrapSpec = parseCustomPemdasProblem("24 ÷ 4 × 2 + (9 − 5)");
+    assert.equal(level1TrapSpec.finalExpected, "16");
+
+    const asSpec = parseCustomPemdasProblem("15 - 6 + 4");
+    assert.equal(asSpec.finalExpected, "13");
+    assert.equal(asSpec.steps.length, 2);
+    assert.equal(asSpec.steps[0].expectedInput, "9");
+    assert.equal(asSpec.steps[0].isTieBreakerLtoR, true);
+
+    const asTrapRightFirst = validatePemdasStepInput(asSpec, 0, "10");
+    assert.equal(asTrapRightFirst.isCorrect, false);
+    assert.equal(asTrapRightFirst.misconceptionCode, "left_to_right_add_sub");
+
+    const asTrapFinal = validatePemdasFinalInput(asSpec, "5");
+    assert.equal(asTrapFinal.isCorrect, false);
+    assert.equal(asTrapFinal.misconceptionCode, "left_to_right_add_sub");
+  });
+
+  testSuite.it("should evaluate nested brackets & parentheses and unwrap singleton groups cleanly", () => {
+    const nestedSpec = parseCustomPemdasProblem("3 * [18 - (4 + 2) * 2]");
+    assert.equal(nestedSpec.finalExpected, "18");
+    assert.equal(nestedSpec.steps.length, 4);
+    assert.equal(nestedSpec.steps[0].expectedInput, "6");
+    assert.equal(astToPlainString(nestedSpec.steps[0].expectedNextAst), "3 * [18 - 6 * 2]");
+    assert.equal(nestedSpec.steps[1].expectedInput, "12");
+    assert.equal(astToPlainString(nestedSpec.steps[1].expectedNextAst), "3 * [18 - 12]");
+    assert.equal(nestedSpec.steps[2].expectedInput, "6");
+    assert.equal(astToPlainString(nestedSpec.steps[2].expectedNextAst), "3 * 6");
+    assert.equal(nestedSpec.steps[3].expectedInput, "18");
+
+    assert.equal(evaluateAstExact(parseExpression("3(4 + 2)")).toString(), "18");
+    assert.equal(evaluateAstExact(parseExpression("(2 + 1)(3 + 4)")).toString(), "21");
+  });
+
+  testSuite.it("should enforce exponent precedence (-3^2 vs (-3)^2, 7^0) and catch base*exponent trap", () => {
+    const level3Spec = parseCustomPemdasProblem("(7 - 3)^2 + 18 / 3^2 * 4");
+    assert.equal(level3Spec.finalExpected, "24");
+    assert.equal(level3Spec.steps.length, 6);
+
+    const negUnparenthesized = parseCustomPemdasProblem("-3^2");
+    assert.equal(negUnparenthesized.finalExpected, "-9");
+
+    const negParenthesized = parseCustomPemdasProblem("(-3)^2");
+    assert.equal(negParenthesized.finalExpected, "9");
+
+    const zeroPowerSpec = parseCustomPemdasProblem("7^0 + 4");
+    assert.equal(zeroPowerSpec.steps[0].expectedInput, "1");
+    assert.equal(zeroPowerSpec.finalExpected, "5");
+
+    const cubeSpec = parseCustomPemdasProblem("2^3 + 5");
+    const multTrapCheck = validatePemdasStepInput(cubeSpec, 0, "6");
+    assert.equal(multTrapCheck.isCorrect, false);
+    assert.equal(multTrapCheck.misconceptionCode, "exp_multiply_trap");
+  });
+
+  testSuite.it("should evaluate Level 4 rational & decimal powers and horizontal fraction bars without float drift", () => {
+    const decPower = powFraction(new Fraction(3, 10), 2);
+    assert.equal(decPower.toString(), "9/100");
+    assert.equal(formatNumberPlain(decPower, "decimal"), "0.09");
+    assert.equal(formatNumberTex(decPower, "decimal"), "0.09");
+
+    const decSpec = parseCustomPemdasProblem("0.3^2 + 0.11");
+    assert.equal(decSpec.steps[0].expectedInput, "0.09");
+    assert.equal(decSpec.finalExpected, "0.2");
+
+    const fracCube = evaluateAstExact(parseExpression("(2/3)^3"));
+    assert.equal(fracCube.toString(), "8/27");
+
+    const level4Spec = parseCustomPemdasProblem("\\frac{5^2 - 9}{2^3} + (1/2)^2 * 12");
+    assert.equal(level4Spec.finalExpected, "5");
+    assert.equal(level4Spec.steps[0].expectedInput, "25");
+    assert.equal(level4Spec.steps[1].expectedInput, "16");
+    assert.equal(level4Spec.steps[2].expectedInput, "8");
+    assert.equal(level4Spec.steps[3].expectedInput, "2");
+    assert.equal(level4Spec.steps[4].expectedInput, "1/4");
+    assert.equal(level4Spec.steps[5].expectedInput, "3");
+    assert.equal(level4Spec.steps[6].expectedInput, "5");
+
+    const funcBarSpec = parseCustomPemdasProblem("frac(5^2 - 9, 2^3) + (1/2)^2 * 12");
+    assert.equal(funcBarSpec.finalExpected, "5");
+  });
+
+  testSuite.it("should fail fast cleanly on 0^0, division by zero, unmatched brackets, and empty inputs", () => {
+    assertThrowsCleanly(() => powFraction(new Fraction(0, 1), 0), "0^0 in powFraction");
+    assertThrowsCleanly(() => parseCustomPemdasProblem("0^0"), "0^0 custom expression");
+    assertThrowsCleanly(() => parseCustomPemdasProblem("12 / (6 - 6)"), "division by zero");
+    assertThrowsCleanly(() => parseCustomPemdasProblem("\\frac{10}{4 - 4}"), "fraction bar zero denominator");
+    assertThrowsCleanly(() => parseExpression("3 * [4 + 2)"), "mismatched bracket/paren");
+    assertThrowsCleanly(() => parseExpression("(8 + 2"), "unclosed parenthesis");
+    assertThrowsCleanly(() => parseExpression("   "), "empty expression");
+    assertThrowsCleanly(() => parseCustomPemdasProblem("2^-3"), "negative exponent");
+    assertThrowsCleanly(() => parseExpression("(((((((((((1 + 1)))))))))))"), "AST depth > 10");
+    assertThrowsCleanly(() => parseExpression("1 + ".repeat(35) + "1"), "expression length > 120");
+  });
+
+  testSuite.it("should accept both scalar step result and full rewritten funnel line on PEMDAS steps", () => {
+    const level3Spec = parseCustomPemdasProblem("(7 - 3)^2 + 18 / 3^2 * 4");
+    const step2Scalar = validatePemdasStepInput(level3Spec, 1, "16");
+    assert.equal(step2Scalar.isCorrect, true);
+
+    const step2FullLine = validatePemdasStepInput(level3Spec, 1, "16 + 18 / 3^2 * 4");
+    assert.equal(step2FullLine.isCorrect, true);
+
+    const decStepSpec = parseCustomPemdasProblem("0.3^2 + 1");
+    assert.equal(validatePemdasStepInput(decStepSpec, 0, "0.09").isCorrect, true);
+    assert.equal(validatePemdasStepInput(decStepSpec, 0, "9/100").isCorrect, true);
+  });
+
+  testSuite.it("should validate exponents_drill and verbal_translate steps including commutativity and missing_parentheses_trap", () => {
+    const drill2Pow5 = buildExponentDrillProblem(new Fraction(2, 1), 5, "int");
+    assert.equal(drill2Pow5.finalExpected, "32");
+    assert.equal(validatePemdasStepInput(drill2Pow5, 0, "32").misconceptionCode, "value_instead_of_expression");
+    assert.equal(validatePemdasStepInput(drill2Pow5, 0, "10").misconceptionCode, "exp_multiply_trap");
+    assert.equal(validatePemdasStepInput(drill2Pow5, 0, "2 * 2 * 2 * 2 * 2").isCorrect, true);
+    assert.equal(validatePemdasStepInput(drill2Pow5, 1, "32").isCorrect, true);
+
+    const drillFracCube = buildExponentDrillProblem(new Fraction(2, 3), 3, "fraction");
+    assert.equal(drillFracCube.finalExpected, "8/27");
+    assert.equal(validatePemdasStepInput(drillFracCube, 0, "(2/3) * (2/3) * (2/3)").isCorrect, true);
+    assert.equal(validatePemdasStepInput(drillFracCube, 1, "8/27").isCorrect, true);
+    assert.equal(validatePemdasFinalInput(drillFracCube, "8/27").isCorrect, true);
+
+    const drillZeroExp = buildExponentDrillProblem(new Fraction(7, 1), 0, "int");
+    assert.equal(validatePemdasStepInput(drillZeroExp, 0, "1").isCorrect, true);
+
+    const verbalMulSum = buildVerbalTranslateProblem("mul_sum", { termA: 8, termB: 5, outerC: 3 });
+    assert.equal(verbalMulSum.verbalPrompt, "Multiply the sum of 8 and 5 by 3");
+    assert.equal(validatePemdasStepInput(verbalMulSum, 0, "13").misconceptionCode, "value_instead_of_expression");
+    assert.equal(validatePemdasStepInput(verbalMulSum, 0, "8 + 5").isCorrect, true);
+    assert.equal(validatePemdasStepInput(verbalMulSum, 0, "5 + 8").isCorrect, true);
+    assert.equal(validatePemdasStepInput(verbalMulSum, 1, "(8 + 5) * 3").isCorrect, true);
+    assert.equal(validatePemdasStepInput(verbalMulSum, 1, "3 * (8 + 5)").isCorrect, true);
+
+    const missingParensRes = validatePemdasStepInput(verbalMulSum, 1, "8 + 5 * 3");
+    assert.equal(missingParensRes.isCorrect, false);
+    assert.equal(missingParensRes.misconceptionCode, "missing_parentheses_trap");
+    assert.equal(validatePemdasStepInput(verbalMulSum, 2, "39").isCorrect, true);
+
+    const verbalSubDiv = buildVerbalTranslateProblem("sub_then_div", { termA: 12, termB: 4, outerC: 2 });
+    assert.equal(verbalSubDiv.verbalPrompt, "Subtract 4 from 12, then divide by 2");
+    assert.equal(validatePemdasStepInput(verbalSubDiv, 1, "(12 - 4) / 2").isCorrect, true);
+    assert.equal(validatePemdasStepInput(verbalSubDiv, 1, "12 - 4 / 2").misconceptionCode, "missing_parentheses_trap");
+  });
+
+  testSuite.it("should guarantee 3 non-nested htmlId animationFrames and 3 frameCaptions across all 6 modes", () => {
+    const modeList = ["level1", "level2", "level3", "level4", "exponents_drill", "verbal_translate"];
+    modeList.forEach((modeName) => {
+      for (let sampleRun = 0; sampleRun < 3; sampleRun++) {
+        const problemSpec = generatePemdasProblem(modeName, { allowNegatives: sampleRun === 2 });
+        assert.ok(problemSpec.steps.length >= 1, `Mode ${modeName} should produce at least 1 step`);
+        problemSpec.steps.forEach((stepItem, stepIdx) => {
+          assert.equal(stepItem.animationFrames.length, 3, `${modeName} step ${stepIdx} needs 3 frames`);
+          assert.equal(stepItem.frameCaptions.length, 3, `${modeName} step ${stepIdx} needs 3 captions`);
+          stepItem.animationFrames.forEach((frameTex, frameIdx) => {
+            assert.ok(frameTex.includes("\\htmlId{"), `${modeName} step ${stepIdx} frame ${frameIdx} missing \\htmlId`);
+            assert.equal(
+              containsNestedHtmlId(frameTex),
+              false,
+              `${modeName} step ${stepIdx} frame ${frameIdx} has nested \\htmlId: ${frameTex}`
+            );
+          });
+        });
+      }
+    });
+  });
+});
+
 if (typeof window !== 'undefined') {
   window.testSuite = testSuite;
 }
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { testSuite };
+}
+if (typeof window === 'undefined' && typeof process !== 'undefined') {
+  testSuite.run((summaryReport) => {
+    for (const suiteBlock of summaryReport.results) {
+      for (const testCase of suiteBlock.tests) {
+        if (!testCase.passed) {
+          process.stderr.write(`FAIL [${suiteBlock.name}] ${testCase.desc}: ${testCase.error}\n`);
+        }
+      }
+    }
+    process.stdout.write(
+      `Unit Tests Complete: ${summaryReport.passed}/${summaryReport.total} passed, ${summaryReport.failed} failed across ${summaryReport.results.length} suites.\n`
+    );
+    if (summaryReport.failed > 0) {
+      process.exitCode = 1;
+    }
+  });
 }

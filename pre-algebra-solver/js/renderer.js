@@ -10,10 +10,13 @@ class MathRenderer {
         element.textContent = latex;
         return;
       }
+      // KaTeX v0.16.10 Release Notes & Options (trust + strict htmlExtension for \htmlId View Transitions):
+      // https://github.com/KaTeX/KaTeX/releases/tag/v0.16.10
       katex.render(latex, element, {
         throwOnError: false,
         displayMode: displayMode,
-        trust: true
+        trust: true,
+        strict: (errorCode) => (errorCode === 'htmlExtension' ? 'ignore' : 'warn')
       });
     } catch (e) {
       console.error('KaTeX rendering error:', e);
