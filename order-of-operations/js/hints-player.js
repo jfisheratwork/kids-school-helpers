@@ -1,6 +1,8 @@
 /**
  * 3-Frame KaTeX \htmlId Funnel Animation Controller for Order of Operations.
- * Integrates SharedAnimationPlayer with manual-advance Tab stepping (autoplay: false).
+ * Integrates SharedAnimationPlayer with continuous multi-step Tab progression (autoplay: false):
+ *   - Tab x3 on Step k steps through Frames 1/3 -> 2/3 -> 3/3.
+ *   - Next Tab (4th Tab, or Fill Answer click) fills Step k's answer and advances to Step k + 1.
  */
 
 import { SharedAnimationPlayer } from '../../shared/js/animation-player.js';
@@ -9,52 +11,97 @@ const animationPlayer = new SharedAnimationPlayer({
     pulseTargetId: 'hint-system-container'
 });
 
-/**
- * Binds multi-stage Tab key visual hint progression to Box 1 and Box 2 inputs.
- */
-export function attachPemdasHintListener(stepInputEl, finalInputEl, getProblemFn, getStepIndexFn) {
-    animationPlayer.bindEvents();
-
-    const bindInputTab = (targetInputEl) => {
-        if (!targetInputEl) {
-            return;
-        }
-        targetInputEl.addEventListener('keydown', (keyEvent) => {
-            if (keyEvent.key === 'Tab') {
-                keyEvent.preventDefault();
-                playNextPemdasHint(
-                    getProblemFn(),
-                    getStepIndexFn(),
-                    stepInputEl,
-                    finalInputEl,
-                    targetInputEl
-                );
-            }
-        });
-    };
-
-    bindInputTab(stepInputEl);
-    bindInputTab(finalInputEl);
+function shouldInterceptDocumentTab(activeEl, stepInputEl, finalInputEl) {
+    const viewInteractiveEl = document.getElementById('interactive-workspace');
+    if (!viewInteractiveEl || viewInteractiveEl.classList.contains('hidden')) {
+        return false;
+    }
+    if (!activeEl || activeEl === document.body) {
+        return true;
+    }
+    if (activeEl === stepInputEl || activeEl === finalInputEl) {
+        return true;
+    }
+    const hintContainerEl = document.getElementById('hint-system-container');
+    if (hintContainerEl && hintContainerEl.contains(activeEl) && activeEl.tagName !== 'INPUT') {
+        return true;
+    }
+    return false;
 }
 
 /**
- * Opens or advances the 3-frame token-morphing hint and populates the appropriate input on the final frame.
+ * Binds continuous multi-stage Tab key visual hint progression to Box 1, Box 2,
+ * and unfocused solver workspace states (e.g., immediately after a browser refresh).
  */
-export function playNextPemdasHint(problemSpec, stepIdx, stepInputEl, finalInputEl, sourceInputEl) {
+export function attachPemdasHintListener(
+    stepInputEl,
+    finalInputEl,
+    getProblemFn,
+    getStepIndexFn,
+    onCommitHintStepFn
+) {
+    animationPlayer.bindEvents();
+
+    document.addEventListener('keydown', (keyEvent) => {
+        if (keyEvent.key !== 'Tab' || keyEvent.shiftKey) {
+            return;
+        }
+        const currentProblem = getProblemFn();
+        const stepIdx = getStepIndexFn();
+        if (!currentProblem || !Array.isArray(currentProblem.steps) || stepIdx >= currentProblem.steps.length) {
+            return;
+        }
+        if (!shouldInterceptDocumentTab(document.activeElement, stepInputEl, finalInputEl)) {
+            return;
+        }
+
+        keyEvent.preventDefault();
+        if (
+            stepInputEl &&
+            !stepInputEl.disabled &&
+            document.activeElement !== stepInputEl &&
+            document.activeElement !== finalInputEl
+        ) {
+            stepInputEl.focus();
+        }
+        playNextPemdasHint(
+            currentProblem,
+            stepIdx,
+            stepInputEl,
+            finalInputEl,
+            onCommitHintStepFn
+        );
+    });
+}
+
+/**
+ * Opens or advances the 3-frame token-morphing hint, and on the 4th Tab fills the step
+ * answer and advances the funnel solver to the next step.
+ */
+export function playNextPemdasHint(
+    problemSpec,
+    stepIdx,
+    stepInputEl,
+    finalInputEl,
+    onCommitHintStepFn
+) {
     if (!problemSpec || !Array.isArray(problemSpec.steps) || stepIdx >= problemSpec.steps.length) {
         return;
     }
 
     const isFinalStep = stepIdx === problemSpec.steps.length - 1;
-    const shouldTargetFinal = isFinalStep || (sourceInputEl && finalInputEl && sourceInputEl === finalInputEl);
     const activeStep = problemSpec.steps[stepIdx];
     const hintContentEl = document.getElementById('pemdas-hint-content');
 
-    const fillTargetInput = () => {
-        if (shouldTargetFinal && finalInputEl) {
+    const fillAndAdvanceStep = () => {
+        if (isFinalStep && finalInputEl) {
             SharedAnimationPlayer.fillInputElement(finalInputEl, problemSpec.finalExpected);
         } else if (stepInputEl) {
             SharedAnimationPlayer.fillInputElement(stepInputEl, activeStep.expectedInput);
+        }
+
+        if (typeof onCommitHintStepFn === 'function') {
+            onCommitHintStepFn(stepIdx, isFinalStep);
         }
     };
 
@@ -63,15 +110,20 @@ export function playNextPemdasHint(problemSpec, stepIdx, stepInputEl, finalInput
         frames: activeStep.animationFrames || [activeStep.afterRowTex],
         captions: activeStep.frameCaptions || [],
         autoplay: false,
-        fillInputFn: fillTargetInput,
+        fillInputFn: fillAndAdvanceStep,
         onOpen: () => {
             if (!hintContentEl) {
                 return;
             }
             hintContentEl.replaceChildren();
 
+            const stepHeaderPara = document.createElement('p');
+            stepHeaderPara.className = 'font-bold text-indigo-950 text-xs uppercase tracking-wider';
+            stepHeaderPara.textContent = `Step ${stepIdx + 1} of ${problemSpec.steps.length} — ${activeStep.badgeLabel}`;
+            hintContentEl.appendChild(stepHeaderPara);
+
             const descPara = document.createElement('p');
-            descPara.className = 'text-indigo-900 font-medium';
+            descPara.className = 'text-indigo-900 font-medium mt-1';
             descPara.textContent = activeStep.description;
             hintContentEl.appendChild(descPara);
 
@@ -86,7 +138,9 @@ export function playNextPemdasHint(problemSpec, stepIdx, stepInputEl, finalInput
 
             const controlsNote = document.createElement('div');
             controlsNote.className = 'mt-2 text-xs text-indigo-600 bg-white/80 border border-indigo-100 rounded px-2.5 py-1.5';
-            controlsNote.textContent = 'Press Next → or Tab to step through frames 1/3 → 3/3, then press Tab again (or click Fill Answer) to populate the input.';
+            controlsNote.textContent = isFinalStep
+                ? 'Press Tab (or Next →) through 3/3, then press Tab once more to fill the Final Answer and finish!'
+                : 'Press Tab (or Next →) through 3/3, then press Tab once more to fill this step and move to the next step!';
             hintContentEl.appendChild(controlsNote);
         }
     });

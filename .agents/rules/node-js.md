@@ -6,7 +6,7 @@ globs: 'server.js, scripts/**/*.js, test/**/*.js, **/*.mjs, **/*.cjs'
 
 # Node.js Tooling Guidelines
 
-In **Kids School Helpers**, Node.js (`>= 20.x`) is used strictly for local development serving ([`server.js`](../../server.js)), automated quality scripts (`scripts/`), and test runners (`test/`). The web application itself remains zero-build-step static HTML/CSS/JS.
+In **Kids School Helpers**, Node.js (`>= 20.x`) powers local development serving ([`server.js`](../../server.js)), zero-dependency static `dist/` production builds ([`scripts/build-dist.js`](../../scripts/build-dist.js)), automated quality scripts (`scripts/`), and test runners (`test/`). The browser runtime remains zero-npm Vanilla ES6+ HTML/CSS/JS.
 
 ## 1. Zero External Runtime Dependencies
 

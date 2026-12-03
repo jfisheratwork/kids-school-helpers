@@ -4,20 +4,31 @@ Welcome to the Kids School Helpers repository!
 
 ## Local Environment Setup
 
-This project consists of purely static HTML, CSS, and Vanilla JavaScript files. We utilize external libraries via CDNs, meaning **no build steps or external package managers (like npm) are required**.
-
-To run and test the project locally, we provide a zero-dependency local web server.
+This project runs in the browser as pure HTML5, Tailwind CSS, and Vanilla ES6+ JavaScript with **zero npm packages required**. We use **Node.js (`>= 20.x`)** for local dev serving with automatic per-refresh GUID cache-busting, production `dist/` static builds, linting, and automated testing.
 
 ### Starting the Local Server
 
-You only need **Node.js** installed on your system (no npm packages required).
-
 1. Open your terminal in the repository root directory.
-2. Run the server:
+2. Run the local dev server:
    ```bash
-   node server.js
+   make start
+   # or run in background:
+   make serve
+   make restart
+   make stop
    ```
-3. Open your browser and navigate to the URL printed in the terminal (typically `http://localhost:3000`).
+3. Open your browser to `http://localhost:3000`.
+   - Every normal browser refresh (`Cmd+R` / `F5`) automatically stamps a fresh single GUID (`?v=<guid>`) onto all local `.js` and `.css` links and nested ES module imports so code edits take effect immediately without restarting the server or hard-reloading.
+
+### Production Build (`dist/`) & GitHub Pages Preview
+
+To build the exact cache-busted static bundle deployed to GitHub Pages:
+```bash
+make build       # Builds dist/ with a single global cache-bust GUID + dist/build-info.json
+make test-build  # Verifies HTML/JS cache-bust rewriting, CDN preservation, and dist/ output
+make serve-dist  # Previews dist/ locally at http://localhost:3000
+make clean       # Removes dist/
+```
 
 ## Running the Unit Test Suite
 
@@ -56,4 +67,4 @@ The repository is configured to deploy automatically to GitHub Pages. If you are
 1. Navigate to your repository on GitHub.
 2. Go to **Settings** -> **Pages**.
 3. Under **Build and deployment**, select **GitHub Actions** as the source.
-4. Our workflow is defined in `.github/workflows/deploy.yml`. Once you push to the `main` branch, the action will automatically package the repository and deploy it.
+4. Our workflow is defined in `.github/workflows/deploy.yml`. Once you push to the `main` branch, GitHub Actions runs `make test-unit`, `make check-repo`, `make build`, and `make test-build`, then uploads and deploys the clean cache-busted `dist/` directory.

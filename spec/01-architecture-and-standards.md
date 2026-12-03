@@ -1,9 +1,9 @@
 # 01 - Architecture and Standards
 
 ## System Architecture
-* **Deployment Target:** GitHub Pages via GitHub Actions.
+* **Deployment Target:** GitHub Pages via GitHub Actions (`.github/workflows/deploy.yml` runs `make build` and deploys `dist/` with a single global cache-busting GUID per deploy — see [10-build-and-cache-busting.md](10-build-and-cache-busting.md)).
 * **Target Repository:** `https://github.com/jfisheratwork/kids-school-helpers.git`.
-* **Architecture:** Single Page Application (SPA), fully client-side. No backend server. Application must function as a standalone module within a larger multi-application repository.
+* **Architecture:** Client-side static web application with zero npm runtime dependencies. Node.js (`>= 20.x`) powers the local dynamic-cache-busting dev server (`server.js`), static `dist/` production builder (`scripts/build-dist.js`), linting, and test suites.
 * **Permitted Technologies:** HTML5, CSS3, Vanilla ES6+ JavaScript. Complex UI frameworks (e.g., React, Vue, Angular) are strictly prohibited. Lightweight utility libraries are permitted provided build artifacts remain static files.
 * **Styling:** Utility-first CSS framework (e.g., Tailwind CSS) to enforce responsive design components without introducing complex JavaScript dependencies.
 

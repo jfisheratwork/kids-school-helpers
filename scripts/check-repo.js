@@ -15,9 +15,9 @@ const path = require('path');
 
 const ROOT_DIR = process.cwd();
 
-const LINK_IGNORED_DIRS = new Set(['.git', 'node_modules', 'my_sessions', 'local_only', 'lib']);
-const CDN_IGNORED_DIRS = new Set(['.git', 'node_modules', 'my_sessions', 'local_only', 'lib', 'test']);
-const SKILL_IGNORED_DIRS = new Set(['.git', 'node_modules']);
+const LINK_IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', 'my_sessions', 'local_only', 'lib']);
+const CDN_IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', 'my_sessions', 'local_only', 'lib', 'test']);
+const SKILL_IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist']);
 
 const MARKDOWN_LINK_REGEX =
     /\[[^\]]*\]\(((?:file:\/\/\/|\/(?:Users|home)\/|[A-Za-z]:[\\/](?:Users|home)\/)[^)]*)\)/g;

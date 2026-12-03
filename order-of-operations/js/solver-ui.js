@@ -71,7 +71,8 @@ export function initPemdasSolver() {
             stepInputEl,
             finalInputEl,
             () => activeProblem,
-            () => currentStepIdx
+            () => currentStepIdx,
+            commitStepFromHint
         );
     }
 
@@ -458,6 +459,43 @@ function completeEntireProblem(celebrationMessage) {
     }
 
     showFeedbackBanner(celebrationMessage, true, false);
+    const nextBtnEl = document.getElementById('btn-next-pemdas');
+    if (nextBtnEl) {
+        nextBtnEl.focus();
+    }
+}
+
+function commitStepFromHint(filledStepIdx, isFinalStep) {
+    if (!activeProblem || filledStepIdx !== currentStepIdx) {
+        return;
+    }
+
+    const filledStep = activeProblem.steps[filledStepIdx];
+    if (isFinalStep || currentStepIdx + 1 >= activeProblem.steps.length) {
+        completeEntireProblem(
+            `Step ${filledStepIdx + 1} filled (${activeProblem.finalExpected}) — Funnel complete!`
+        );
+        return;
+    }
+
+    hidePemdasVisualExplanation();
+    currentStepIdx++;
+    renderGemsPriorityBar();
+    renderUnifiedFunnelStack(true);
+    updateSideHintPanel();
+
+    const stepInputEl = document.getElementById('pemdas-step-input');
+    if (stepInputEl) {
+        stepInputEl.value = '';
+        stepInputEl.classList.remove('border-red-500');
+        stepInputEl.focus();
+    }
+
+    showFeedbackBanner(
+        `Step ${filledStepIdx + 1} filled (${filledStep.expectedInput}) — moved to Step ${currentStepIdx + 1}! Press Tab 3x for Step ${currentStepIdx + 1} hints.`,
+        true,
+        false
+    );
 }
 
 function handleStepKeydown(keyEvent) {
@@ -526,6 +564,7 @@ function updateSideHintPanel() {
         const solvedMsg = document.createElement('p');
         solvedMsg.textContent = `Solved! Every funnel step narrowed cleanly to ${activeProblem.finalExpected}.`;
         const nextBtn = document.createElement('button');
+        nextBtn.id = 'btn-next-pemdas';
         nextBtn.type = 'button';
         nextBtn.className = 'w-full py-2 px-4 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold uppercase tracking-wider rounded-md transition shadow-sm';
         nextBtn.textContent = 'Next Problem →';

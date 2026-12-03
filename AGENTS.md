@@ -81,7 +81,7 @@ When including external libraries (e.g., via CDN), agents MUST adhere to the fol
 1. **Explicit Versioning**: Always use an explicit, fixed version number. Do not use `@latest` or unversioned links.
 2. **Release Notes Comment**: Every external library inclusion must be accompanied by a code-level comment containing the URL to the release notes or changelog for that specific version.
 3. **Session Start Updates**: At the start of a new session, agents should check if updated versions of included libraries are available. A library version may only be updated if it has been publicly released for **at least 5 days** (to avoid absorbing zero-day bugs or immediate post-release regressions).
-4. **Runtime Philosophy:** This project runs as a pure client-side static web application with zero external runtime build steps. Node.js is used solely for local dev serving (`server.js`), headless test running, and linting.
+4. **Runtime & Build Philosophy:** The deployed web application runs as a pure client-side static site with zero npm runtime dependencies or bundlers. Node.js (`>= 20.x`) powers the local dynamic cache-busting dev server (`server.js`), the zero-dependency static `dist/` production builder (`scripts/build-dist.js` / `make build`), headless test running, and linting (see [10-build-and-cache-busting.md](spec/10-build-and-cache-busting.md)).
 
 ### Project Dependency Inventory
 
